@@ -37,10 +37,12 @@
       margin: 0 auto;
       padding: 32px 20px 60px;
     }
+    .wrap.history-wide { max-width: 960px; }
 
     header { text-align: center; margin-bottom: 28px; }
     .logo { font-size: 2rem; font-weight: 700; }
     .logo span { color: var(--accent); }
+    .page-link { color: var(--accent2); font-size: 0.85rem; }
 
     .card {
       background: var(--card);
@@ -121,6 +123,45 @@
       border-radius: 999px;
       padding: 1px 8px;
     }
+
+    .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    .consent input { margin-top: 2px; }
+
+    .scan-progress {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      background: rgba(212, 175, 55, 0.12);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .scan-progress[hidden] { display: none; }
+
+    .progress-spinner {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 20px;
+      border: 3px solid rgba(245, 208, 97, 0.3);
+      border-top-color: var(--accent2);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ---------- buttons ---------- */
     button {
@@ -221,6 +262,100 @@
       border-top: 1px dashed rgba(255, 255, 255, 0.25);
       margin: 56px 0;
     }
+
+    .page-section[hidden] { display: none; }
+
+    .page-actions {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .page-actions button { margin-top: 0; }
+
+    .account-picker {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 12px 14px;
+    }
+
+    .account-picker option { color: #111; }
+
+    .current-account {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .history-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .history-card {
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    .history-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .history-date {
+      color: var(--muted);
+      font-size: 0.78rem;
+      line-height: 1.4;
+    }
+    .history-risk {
+      flex: 0 0 auto;
+      min-width: 52px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .history-field {
+      margin-top: 9px;
+      min-width: 0;
+    }
+    .history-field-label {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--accent2);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .history-field-value {
+      display: block;
+      color: var(--text);
+      font-size: 0.88rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .history-link {
+      color: #82baff;
+    }
+    .history-empty { color: var(--muted); text-align: center; }
+    @media (max-width: 720px) {
+      .history-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 
@@ -232,8 +367,43 @@
       <div class="logo">Phishing<span>Net</span></div>
     </header>
 
-    
-    
+    <section class="page-section" id="accountPage">
+      <div class="card">
+        <div class="page-tag">Account</div>
+
+        <div class="field">
+          <label for="accountSelect">Select an existing account</label>
+          <select class="account-picker" id="accountSelect">
+            <option value="">Choose an account</option>
+          </select>
+          <button class="secondary" id="selectAccount" type="button">Continue to Scan</button>
+          <p class="hint" id="accountStatus" role="status" aria-live="polite"></p>
+        </div>
+
+        <hr class="divider">
+
+        <div class="field">
+          <label for="accountEmail">New account email</label>
+          <input type="email" id="accountEmail" placeholder="name@example.com" autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="accountFirstName">First name</label>
+          <input type="text" id="accountFirstName" autocomplete="given-name">
+        </div>
+        <div class="field">
+          <label for="accountLastName">Last name</label>
+          <input type="text" id="accountLastName" autocomplete="family-name">
+        </div>
+        <button id="createAccount" type="button">Add Account</button>
+      </div>
+    </section>
+
+    <section class="page-section" id="scanPage" hidden>
+      <div class="current-account">
+        <span id="currentAccountLabel"></span>
+        <button class="secondary" id="viewHistory" type="button" style="width:auto;margin:0;padding:8px 12px;">View My Scans</button>
+      </div>
+
     <div class="card">
 
       <div class="field">
@@ -265,36 +435,251 @@
         </div>
         <input type="file" id="fileInput" multiple hidden>
         <ul class="files" id="fileList"></ul>
-  
+        <label class="consent" for="virusTotalConsent">
+          <input type="checkbox" id="virusTotalConsent">
+          I consent to sending the selected file contents to VirusTotal for scanning.
+        </label>
+        <p class="hint">Submitted files may be shared with VirusTotal's security community. Do not upload confidential or personal files. One file at a time; maximum 32 MB per file.</p>
       </div>
 
       <button id="submitScan" type="button">Check Risk</button>
       <p class="hint" id="submissionStatus" role="status" aria-live="polite"></p>
+      <div class="scan-progress" id="scanProgress" role="status" aria-live="polite" aria-busy="false" hidden>
+        <span class="progress-spinner" aria-hidden="true"></span>
+        <span id="scanProgressText"></span>
+      </div>
     </div>
 
     <hr class="divider">
 
     
     
-    <div class="card" id="results" data-risk="high">
+    <div class="card" id="results" data-risk="low">
       <div class="score-row">
-        <div class="score-badge" id="scoreBadge">98%</div>
-        <div class="score-label" id="scoreLabel">High Risk</div>
+        <div class="score-badge" id="scoreBadge">0%</div>
+        <div class="score-label" id="scoreLabel">Low Risk</div>
       </div>
       <div class="progress"><div class="progress-fill" id="scoreBar"></div></div>
 
-      <span class="label">Reasons for Flagging:</span>
-      <ul class="reasons">
-        <li>Urgent language detected ("act immediately")</li>
-        <li>Requests login credentials</li>
-        <li>Suspicious Links</li>
+      <span class="label">VirusTotal attachment results:</span>
+      <ul class="reasons" id="virusTotalResults">
+        <li>No attachments have been submitted to VirusTotal.</li>
       </ul>
-      <button class="secondary">Check Another Message</button>
-    </div>
 
+      <span class="label">Reasons for Flagging:</span>
+      <ul class="reasons" id="riskReasons">
+        <li>No scan has been run yet.</li>
+      </ul>
+      <p class="hint">This is a simple demo estimate based on visible indicators, not a trained model prediction.</p>
+      <button class="secondary" id="resetScan" type="button">Check Another Message</button>
+    </div>
+    </section>
+
+    <section class="page-section" id="historyPage" hidden>
+      <div class="card">
+        <div class="page-tag">My Scan History</div>
+        <div class="page-actions">
+          <button class="secondary" id="historyBack" type="button">Back to Scan</button>
+          <button class="secondary" id="historySwitchAccount" type="button">Switch Account</button>
+        </div>
+        <p class="hint" id="historyStatus" role="status" aria-live="polite"></p>
+        <div id="historyContent"></div>
+      </div>
+    </section>
   </div>
 
   <script>
+    var accountPage = document.getElementById("accountPage");
+    var scanPage = document.getElementById("scanPage");
+    var historyPage = document.getElementById("historyPage");
+    var accountSelect = document.getElementById("accountSelect");
+    var accountStatus = document.getElementById("accountStatus");
+    var currentAccount = null;
+    var accountRecords = [];
+
+    function showPage(page) {
+      accountPage.hidden = page !== "account";
+      scanPage.hidden = page !== "scan";
+      historyPage.hidden = page !== "history";
+      document.querySelector(".wrap").classList.toggle("history-wide", page === "history");
+    }
+
+    function selectAccount(account) {
+      currentAccount = account;
+      sessionStorage.setItem("phishingNetAccount", JSON.stringify(account));
+      document.getElementById("currentAccountLabel").textContent =
+        "Logged in as " + account.FirstName + " " + account.LastName + " (" + account.Email + ")";
+      showPage("scan");
+    }
+
+    async function loadAccounts() {
+      accountStatus.textContent = "Loading accounts...";
+      var response = await fetch("/api/accounts");
+      var accounts = await readApiResponse(response);
+      accountRecords = accounts;
+      accountSelect.textContent = "";
+      var placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choose an account";
+      accountSelect.appendChild(placeholder);
+      accounts.forEach(function (account) {
+        var option = document.createElement("option");
+        option.value = account.AccountId;
+        option.textContent = account.FirstName + " " + account.LastName + " (" + account.Email + ")";
+        accountSelect.appendChild(option);
+      });
+      accountStatus.textContent = accounts.length ? "" : "No accounts exist yet. Add one below.";
+    }
+
+    document.getElementById("selectAccount").addEventListener("click", function () {
+      var accountId = Number(accountSelect.value);
+      if (!accountId) {
+        accountStatus.textContent = "Select an account first.";
+        return;
+      }
+      var selected = accountRecords.find(function (account) {
+        return account.AccountId === accountId;
+      });
+      if (selected) selectAccount(selected);
+    });
+
+    document.getElementById("createAccount").addEventListener("click", async function () {
+      var payload = {
+        email: document.getElementById("accountEmail").value,
+        firstName: document.getElementById("accountFirstName").value,
+        lastName: document.getElementById("accountLastName").value
+      };
+      accountStatus.textContent = "Saving account...";
+      try {
+        var response = await fetch("/api/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        var result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not create account.");
+        selectAccount({
+          AccountId: result.accountId,
+          Email: payload.email.trim(),
+          FirstName: payload.firstName.trim(),
+          LastName: payload.lastName.trim()
+        });
+      } catch (error) {
+        accountStatus.textContent = error.message;
+      }
+    });
+
+    async function loadHistory() {
+      if (!currentAccount) return;
+      showPage("history");
+      var historyStatus = document.getElementById("historyStatus");
+      var historyContent = document.getElementById("historyContent");
+      historyStatus.textContent = "Loading scans...";
+      historyContent.textContent = "";
+      try {
+        var response = await fetch("/api/accounts/" + currentAccount.AccountId + "/scans");
+        var scans = await readApiResponse(response);
+        if (!scans.length) {
+          historyStatus.textContent = "No scans have been performed for this account.";
+          return;
+        }
+        historyStatus.textContent = scans.length + " scan(s) found.";
+        var grid = document.createElement("div");
+        grid.className = "history-grid";
+        scans.forEach(function (scan) {
+          var executed = new Date(scan.ExecutedAt);
+          var dateText = isNaN(executed.getTime())
+            ? String(scan.ExecutedAt || "")
+            : executed.toLocaleString();
+          var numericRisk = Number(scan.RiskScore);
+          var risk = scan.RiskScore == null || !Number.isFinite(numericRisk)
+            ? 0
+            : Math.max(0, Math.min(100, numericRisk));
+
+          var card = document.createElement("article");
+          card.className = "history-card";
+
+          var header = document.createElement("div");
+          header.className = "history-card-header";
+
+          var date = document.createElement("span");
+          date.className = "history-date";
+          date.textContent = dateText;
+
+          var riskBadge = document.createElement("span");
+          riskBadge.className = "history-risk";
+          riskBadge.textContent = risk.toFixed(0) + "%";
+          if (risk >= 65) {
+            riskBadge.style.background = "rgba(255, 77, 77, 0.22)";
+            riskBadge.style.color = "var(--risk-high)";
+          } else if (risk >= 35) {
+            riskBadge.style.background = "rgba(255, 210, 63, 0.20)";
+            riskBadge.style.color = "var(--risk-med)";
+          } else {
+            riskBadge.style.background = "rgba(61, 220, 132, 0.20)";
+            riskBadge.style.color = "var(--risk-low)";
+          }
+
+          header.append(date, riskBadge);
+          card.appendChild(header);
+
+          function addField(label, value, link) {
+            var field = document.createElement("div");
+            field.className = "history-field";
+            var fieldLabel = document.createElement("span");
+            fieldLabel.className = "history-field-label";
+            fieldLabel.textContent = label;
+            var fieldValue = document.createElement(link ? "a" : "span");
+            fieldValue.className = "history-field-value" + (link ? " history-link" : "");
+            if (link) {
+              fieldValue.href = value;
+              fieldValue.target = "_blank";
+              fieldValue.rel = "noopener noreferrer";
+            }
+            fieldValue.textContent = value || "None";
+            field.append(fieldLabel, fieldValue);
+            card.appendChild(field);
+          }
+
+          addField("Sender", scan.EmailAddress);
+          addField("Subject", scan.Subject);
+          var attachedLink = String(scan.AttachedLink || "");
+          addField(
+            "Suspicious link",
+            attachedLink,
+            /^https?:\/\//i.test(attachedLink)
+          );
+          var attachmentText = String(scan.AttachedFile || "");
+          try {
+            var attachments = JSON.parse(attachmentText);
+            if (Array.isArray(attachments)) {
+              attachmentText = attachments.map(function (attachment) {
+                return attachment.name + "\nSHA-256: " + attachment.sha256;
+              }).join("\n\n");
+            }
+          } catch (_) {
+            if (/^[a-f0-9]{64}$/i.test(attachmentText)) {
+              attachmentText = "SHA-256: " + attachmentText;
+            }
+          }
+          addField("Attachments", attachmentText);
+          grid.appendChild(card);
+        });
+        historyContent.appendChild(grid);
+      } catch (error) {
+        historyStatus.textContent = error.message;
+      }
+    }
+
+    document.getElementById("viewHistory").addEventListener("click", loadHistory);
+    document.getElementById("historyBack").addEventListener("click", function () { showPage("scan"); });
+    document.getElementById("historySwitchAccount").addEventListener("click", function () {
+      sessionStorage.removeItem("phishingNetAccount");
+      currentAccount = null;
+      showPage("account");
+      loadAccounts();
+    });
+
     /*
        0-34%  -> green (low)
        35-64% -> yellow (medium)
@@ -316,9 +701,6 @@
       document.getElementById("scoreBar").style.width = p + "%";
     }
 
-    setRisk(98); 
-
-    
     var dropzone = document.getElementById("dropzone");
     var fileInput = document.getElementById("fileInput");
     var fileList = document.getElementById("fileList");
@@ -345,7 +727,7 @@
 
         var tag = document.createElement("span");
         tag.className = "sandbox-tag";
-        tag.textContent = "SANDBOX";
+        tag.textContent = "QUEUED";
 
         var rm = document.createElement("button");
         rm.type = "button";
@@ -390,41 +772,334 @@
     dropzone.addEventListener("drop", function (e) { addFiles(e.dataTransfer.files); });
 
     var submitButton = document.getElementById("submitScan");
+    var resetButton = document.getElementById("resetScan");
     var submissionStatus = document.getElementById("submissionStatus");
+    var riskReasons = document.getElementById("riskReasons");
+    var virusTotalConsent = document.getElementById("virusTotalConsent");
+    var virusTotalResults = document.getElementById("virusTotalResults");
+    var scanProgress = document.getElementById("scanProgress");
+    var scanProgressText = document.getElementById("scanProgressText");
+
+    function setScanProgress(message, active) {
+      scanProgress.hidden = !active;
+      scanProgress.setAttribute("aria-busy", String(active));
+      scanProgressText.textContent = message;
+    }
+
+    async function readApiResponse(response) {
+      var result = await response.json();
+      if (!response.ok) throw new Error(result.error || "The request failed.");
+      return result;
+    }
+
+    function delay(ms) {
+      return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
+    }
+
+    function uploadToVirusTotal(file, onProgress) {
+      var form = new FormData();
+      form.append("file", file, file.name);
+      form.append("consent", "true");
+
+      return new Promise(function (resolve, reject) {
+        var request = new XMLHttpRequest();
+        request.open("POST", "/api/virustotal/scan");
+        request.upload.addEventListener("progress", function (event) {
+          if (event.lengthComputable) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        });
+        request.addEventListener("load", function () {
+          var response;
+          try {
+            response = JSON.parse(request.responseText);
+          } catch {
+            reject(new Error("The scan server returned an invalid response."));
+            return;
+          }
+          if (request.status < 200 || request.status >= 300) {
+            reject(new Error(response.error || "The attachment upload failed."));
+            return;
+          }
+          resolve(response);
+        });
+        request.addEventListener("error", function () {
+          reject(new Error("Could not connect to the scan server."));
+        });
+        request.addEventListener("abort", function () {
+          reject(new Error("The attachment upload was cancelled."));
+        });
+        request.send(form);
+      });
+    }
+
+    async function hashFile(file) {
+      if (!window.crypto || !window.crypto.subtle) {
+        throw new Error("File hashing requires a secure browser context.");
+      }
+      var bytes = await file.arrayBuffer();
+      var digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest))
+        .map(function (byte) { return byte.toString(16).padStart(2, "0"); })
+        .join("");
+    }
+
+    async function scanWithVirusTotal(file, sha256, onProgress) {
+      onProgress(null);
+
+      try {
+        var lookupUrl = new URL("/api/virustotal/files", window.location.origin);
+        lookupUrl.searchParams.set("sha256", sha256);
+        var existing = await readApiResponse(await fetch(lookupUrl));
+
+        if (existing.existingReport) {
+          if (existing.status === "completed") return existing;
+
+          var deadline = Date.now() + 60000;
+          var report = existing;
+          while (Date.now() < deadline) {
+            await delay(2500);
+            onProgress(null);
+            report = await readApiResponse(await fetch(lookupUrl));
+            if (report.status === "completed") return report;
+          }
+          return report;
+        }
+      } catch (_error) {
+        // Hash lookup failures fall through to a direct attachment upload.
+      }
+
+      var uploaded = await uploadToVirusTotal(file, onProgress);
+      if (uploaded.status === "completed") return uploaded;
+
+      var deadline = Date.now() + 60000;
+      var analysis = { analysisId: uploaded.analysisId, status: uploaded.status };
+      while (Date.now() < deadline) {
+        if (analysis.status === "completed") return analysis;
+        await delay(2500);
+        onProgress(null);
+        var analysisUrl = new URL(
+          uploaded.analysisId ? "/api/virustotal/analyses" : "/api/virustotal/files",
+          window.location.origin
+        );
+        analysisUrl.searchParams.set(
+          uploaded.analysisId ? "analysisId" : "sha256",
+          uploaded.analysisId || uploaded.sha256
+        );
+        analysis = await readApiResponse(await fetch(analysisUrl));
+      }
+
+      return analysis;
+    }
+
+    function showVirusTotalResults(results) {
+      virusTotalResults.textContent = "";
+      results.forEach(function (result) {
+        var item = document.createElement("li");
+        if (result.error) {
+          item.textContent = result.fileName + ": VirusTotal scan failed - " + result.error;
+        } else if (result.analysis.status === "completed" && result.analysis.stats) {
+          var stats = result.analysis.stats;
+          item.textContent = result.fileName +
+            (result.analysis.existingReport ? " (existing VirusTotal report): " : ": ") +
+            (stats.malicious || 0) + " malicious, " + (stats.suspicious || 0) +
+            " suspicious detections.";
+        } else if (result.analysis.status === "completed") {
+          item.textContent = result.fileName +
+            (result.analysis.existingReport
+              ? ": VirusTotal already has this file, but no detection statistics are available."
+              : ": scan completed, but no detection statistics were returned.");
+        } else {
+          item.textContent = result.fileName + ": VirusTotal is still processing this file" +
+            (result.analysis.analysisId
+              ? " (analysis ID " + result.analysis.analysisId + ")."
+              : " (SHA-256 " + result.analysis.sha256 + ").");
+        }
+        virusTotalResults.appendChild(item);
+      });
+    }
+
+    function checkMessage() {
+      var subject = document.getElementById("subject").value.trim();
+      var body = document.getElementById("body").value.trim();
+      var links = document.getElementById("links").value.trim();
+      var text = subject + " " + body;
+      var score = 0;
+      var reasons = [];
+
+      if (/\b(urgent|immediately|action required|suspend(?:ed|sion)?|expir(?:e|es|ed|ation)|within 24 hours|verify|confirm)\b/i.test(text)) {
+        score += 25;
+        reasons.push("Urgent or account-action language detected.");
+      }
+      if (/\b(password|passcode|credentials|log ?in|sign ?in|verify your account)\b/i.test(text)) {
+        score += 25;
+        reasons.push("The message mentions sign-in details or account verification.");
+      }
+      if (links) {
+        score += 25;
+        reasons.push("The message includes a link that should be checked carefully.");
+        if (/(?:http:\/\/|bit\.ly|tinyurl\.com|t\.co|goo\.gl)/i.test(links) ||
+            /https?:\/\/(?:\d{1,3}\.){3}\d{1,3}\b/i.test(links)) {
+          score += 15;
+          reasons.push("A link uses an unencrypted URL, a known shortener, or an IP address.");
+        }
+      }
+      if (queued.some(function (file) {
+        return /\.(?:exe|scr|js|vbs|bat|cmd|hta|jar|zip|rar|7z|iso|img|html?)$/i.test(file.name);
+      })) {
+        score += 25;
+        reasons.push("An attachment has a file type that can pose additional risk.");
+      }
+
+      if (reasons.length === 0) reasons.push("No obvious indicators were found by this demo check.");
+      score = Math.min(score, 100);
+      setRisk(score);
+      riskReasons.textContent = "";
+      reasons.forEach(function (reason) {
+        var item = document.createElement("li");
+        item.textContent = reason;
+        riskReasons.appendChild(item);
+      });
+      return score;
+    }
+
+    resetButton.addEventListener("click", function () {
+      document.getElementById("sender").value = "";
+      document.getElementById("subject").value = "";
+      document.getElementById("body").value = "";
+      document.getElementById("links").value = "";
+      fileInput.value = "";
+      virusTotalConsent.checked = false;
+      queued = [];
+      renderFiles();
+      setRisk(0);
+      virusTotalResults.textContent = "";
+      var noAttachmentResult = document.createElement("li");
+      noAttachmentResult.textContent = "No attachments have been submitted to VirusTotal.";
+      virusTotalResults.appendChild(noAttachmentResult);
+      riskReasons.textContent = "";
+      var item = document.createElement("li");
+      item.textContent = "No scan has been run yet.";
+      riskReasons.appendChild(item);
+      submissionStatus.textContent = "";
+      document.getElementById("sender").focus();
+    });
 
     submitButton.addEventListener("click", async function () {
-      var sender = document.getElementById("sender").value.trim();
+      if (!currentAccount) {
+        submissionStatus.textContent = "Select or add an account before checking a scan.";
+        showPage("account");
+        return;
+      }
+      var riskScore = checkMessage();
+      var payload = {
+        accountId: currentAccount.AccountId,
+        emailAddress: document.getElementById("sender").value.trim(),
+        subject: document.getElementById("subject").value.trim(),
+        emailContent: document.getElementById("body").value.trim(),
+        attachedLink: document.getElementById("links").value.trim(),
+        attachedFile: null,
+        riskScore: riskScore
+      };
 
-      if (!sender) {
-        submissionStatus.textContent = "Enter a sender address before submitting.";
+      if (!payload.emailAddress) {
+        submissionStatus.textContent = "Risk checked. Enter a sender address to save this scan.";
         return;
       }
 
-      var form = new FormData();
-      form.append("emailAddress", sender);
-      form.append("subject", document.getElementById("subject").value.trim());
-      form.append("emailContent", document.getElementById("body").value.trim());
-      form.append("attachedLink", document.getElementById("links").value.trim());
-      queued.forEach(function (file) { form.append("files", file); });
+      if (queued.length && !virusTotalConsent.checked) {
+        submissionStatus.textContent = "Check the VirusTotal consent box before uploading attachments.";
+        return;
+      }
 
       submitButton.disabled = true;
-      submissionStatus.textContent = "Submitting scan...";
+      resetButton.disabled = true;
+      var filesToScan = queued.slice();
+      var attachmentResults = [];
+      var virusTotalErrors = 0;
+      setScanProgress(filesToScan.length ? "Preparing attachment scan..." : "", filesToScan.length > 0);
+      virusTotalResults.textContent = "";
+      var initialAttachmentResult = document.createElement("li");
+      initialAttachmentResult.textContent = filesToScan.length
+        ? "VirusTotal scans are in progress."
+        : "No attachments submitted to VirusTotal for this scan.";
+      virusTotalResults.appendChild(initialAttachmentResult);
 
       try {
-        var response = await fetch("/api/scans", { method: "POST", body: form });
+        var attachmentRecords = await Promise.all(filesToScan.map(async function (file) {
+          return { name: file.name, sha256: await hashFile(file) };
+        }));
+        payload.attachedFile = attachmentRecords.length
+          ? JSON.stringify(attachmentRecords)
+          : null;
+
+        for (var i = 0; i < filesToScan.length; i++) {
+          var file = filesToScan[i];
+          setScanProgress("Uploading " + file.name + " to VirusTotal... 0%", true);
+          try {
+            var analysis = await scanWithVirusTotal(file, attachmentRecords[i].sha256, function (percent) {
+              setScanProgress(percent === null
+                ? "VirusTotal is scanning " + file.name + "..."
+                : "Uploading " + file.name + " to VirusTotal... " + percent + "%", true);
+            });
+            attachmentResults.push({ fileName: file.name, analysis: analysis });
+            setScanProgress("VirusTotal finished scanning " + file.name + ".", true);
+            if (analysis.status === "completed" && analysis.stats && analysis.stats.malicious > 0) {
+              riskScore = Math.max(riskScore, 65);
+              setRisk(riskScore);
+              var item = document.createElement("li");
+              item.textContent = "VirusTotal reported " + analysis.stats.malicious +
+                " malicious detection(s) for " + file.name + ".";
+              riskReasons.appendChild(item);
+            }
+          } catch (error) {
+            virusTotalErrors += 1;
+            attachmentResults.push({ fileName: file.name, error: error.message });
+          }
+        }
+        if (attachmentResults.length) showVirusTotalResults(attachmentResults);
+
+        payload.riskScore = riskScore;
+        submissionStatus.textContent = "Saving scan...";
+        var response = await fetch("/api/scans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
         var result = await response.json();
 
         if (!response.ok) {
           throw new Error(result.error || "The scan could not be saved.");
         }
 
-        submissionStatus.textContent = result.message + " Scan ID: " + result.scanId;
+        var failedScans = attachmentResults.filter(function (item) { return item.error; }).length;
+        submissionStatus.textContent = result.message + " Scan ID: " + result.scanId +
+          (failedScans ? " VirusTotal failed for " + failedScans + " attachment(s)." : "");
+        if (virusTotalErrors) setScanProgress("VirusTotal scanning failed for " + virusTotalErrors + " attachment(s).", false);
+        else if (filesToScan.length) setScanProgress("Attachment scan complete.", false);
       } catch (error) {
-        submissionStatus.textContent = "Submission failed: " + error.message;
+        submissionStatus.textContent = "Could not save this scan: " + error.message;
       } finally {
         submitButton.disabled = false;
+        resetButton.disabled = false;
+        virusTotalConsent.checked = false;
+        if (!filesToScan.length) setScanProgress("", false);
       }
     });
+
+    loadAccounts().catch(function (error) {
+      accountStatus.textContent = error.message;
+    });
+
+    var savedAccount = sessionStorage.getItem("phishingNetAccount");
+    if (savedAccount) {
+      try {
+        var restoredAccount = JSON.parse(savedAccount);
+        if (restoredAccount && restoredAccount.AccountId) selectAccount(restoredAccount);
+      } catch (_) {
+        sessionStorage.removeItem("phishingNetAccount");
+      }
+    }
   </script>
 </body>
 </html>

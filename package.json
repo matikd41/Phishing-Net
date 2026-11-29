@@ -4,7 +4,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node api.js",
-    "test": "echo \"No automated tests configured\""
+    "set-account-password": "node api.js --set-account-password",
+    "test": "node --test Sandbox/URLScan/urlScan.test.js"
   },
   "repository": {
     "type": "git",

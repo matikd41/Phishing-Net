@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS `scan_log` (
   `EmailContent` text DEFAULT NULL,
   `AttachedLink` text DEFAULT NULL,
   `AttachedFile` text DEFAULT NULL,
+  `URLScanResults` mediumtext DEFAULT NULL,
   `RiskScore` decimal(5,2) DEFAULT NULL,
   `ExecutedAt` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`Id`),

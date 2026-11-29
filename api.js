@@ -3,7 +3,9 @@ const mysql = require('mysql2/promise');
 const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
+const readline = require('readline');
 const virusTotalRouter = require('./Sandbox/VirusTotal/router');
+const urlScanRouter = require('./Sandbox/URLScan/router');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -14,6 +16,7 @@ const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 app.use(express.json());
 app.use(express.static(path.join(__dirname)));
 app.use('/api/virustotal', requireLogin, virusTotalRouter);
+app.use('/api/urlscan', requireLogin, urlScanRouter);
 
 // Connect to MariaDB
 const pool = mysql.createPool({
@@ -59,6 +62,21 @@ async function ensureSchema() {
        ADD COLUMN ExecutedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`
     );
   }
+
+  const [urlScanColumns] = await pool.query(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'scan_log'
+       AND COLUMN_NAME = 'URLScanResults'`
+  );
+
+  if (urlScanColumns.length === 0) {
+    await pool.query(
+      `ALTER TABLE scan_log
+       ADD COLUMN URLScanResults MEDIUMTEXT NULL`
+    );
+  }
 }
 
 async function hashPassword(password) {
@@ -75,6 +93,83 @@ async function verifyPassword(password, storedHash) {
   const actualKey = await scrypt(password, salt, expectedKey.length);
   return actualKey.length === expectedKey.length &&
     crypto.timingSafeEqual(actualKey, expectedKey);
+}
+
+function prompt(question) {
+  const interfaceInstance = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  return new Promise((resolve) => {
+    interfaceInstance.question(question, (answer) => {
+      interfaceInstance.close();
+      resolve(answer.trim());
+    });
+  });
+}
+
+function promptForPassword(question) {
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+    return Promise.reject(new Error('Run this command in an interactive terminal.'));
+  }
+
+  const input = process.stdin;
+  process.stdout.write(question);
+  return new Promise((resolve, reject) => {
+    let password = '';
+
+    function finish(error) {
+      input.removeListener('data', onData);
+      input.setRawMode(false);
+      input.pause();
+      process.stdout.write('\n');
+      if (error) reject(error);
+      else resolve(password);
+    }
+
+    function onData(data) {
+      for (const character of data.toString('utf8')) {
+        if (character === '\u0003') {
+          finish(new Error('Password setup cancelled.'));
+          return;
+        }
+        if (character === '\r' || character === '\n') {
+          finish();
+          return;
+        }
+        if (character === '\u0008' || character === '\u007f') {
+          password = password.slice(0, -1);
+        } else {
+          password += character;
+        }
+      }
+    }
+
+    input.setRawMode(true);
+    input.resume();
+    input.on('data', onData);
+  });
+}
+
+async function setAccountPasswordFromCli() {
+  const email = await prompt('Account email: ');
+  const password = await promptForPassword('New password (at least 8 characters): ');
+  if (password.length < 8) {
+    throw new Error('Password must be at least 8 characters long.');
+  }
+
+  const passwordHash = await hashPassword(password);
+  const [result] = await pool.query(
+    `UPDATE user_accounts
+     SET PasswordHash = ?
+     WHERE Email = ?`,
+    [passwordHash, email]
+  );
+  if (result.affectedRows === 0) {
+    throw new Error('No account was found with that email.');
+  }
+
+  console.log('Password set. The account can now log in.');
 }
 
 function startSession(req, res, account) {
@@ -209,7 +304,16 @@ app.post('/api/logout', (req, res) => {
 
 // POST endpoint
 app.post('/api/scans', requireLogin, async (req, res) => {
-  const { accountId, emailAddress, subject, emailContent, attachedLink, attachedFile, riskScore } = req.body || {};
+  const {
+    accountId,
+    emailAddress,
+    subject,
+    emailContent,
+    attachedLink,
+    attachedFile,
+    urlScanResults,
+    riskScore
+  } = req.body || {};
 
   if (!emailAddress) {
     return res.status(400).json({ error: 'Email address is required.' });
@@ -221,11 +325,15 @@ app.post('/api/scans', requireLogin, async (req, res) => {
   if (accountId !== req.accountId) {
     return res.status(403).json({ error: 'You can only save scans to your own account.' });
   }
+  if (urlScanResults !== undefined &&
+      (!Array.isArray(urlScanResults) || urlScanResults.length > 10)) {
+    return res.status(400).json({ error: 'Invalid URLScan.io results.' });
+  }
 
   try {
     const sql = `
-      INSERT INTO scan_log (AccountId, EmailAddress, Subject, EmailContent, AttachedLink, AttachedFile, RiskScore, ExecutedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      INSERT INTO scan_log (AccountId, EmailAddress, Subject, EmailContent, AttachedLink, AttachedFile, URLScanResults, RiskScore, ExecutedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `;
     
     const [result] = await pool.query(sql, [
@@ -235,6 +343,7 @@ app.post('/api/scans', requireLogin, async (req, res) => {
       emailContent || null,
       attachedLink || null, 
       attachedFile || null,
+      urlScanResults ? JSON.stringify(urlScanResults) : null,
       riskScore || 0.00 
     ]);
 
@@ -266,7 +375,7 @@ app.get('/api/accounts/:accountId/scans', requireLogin, async (req, res) => {
   try {
     const [scans] = await pool.query(
       `SELECT Id, AccountId, EmailAddress, Subject, EmailContent,
-              AttachedLink, AttachedFile, RiskScore, ExecutedAt
+              AttachedLink, AttachedFile, URLScanResults, RiskScore, ExecutedAt
        FROM scan_log
        WHERE AccountId = ?
        ORDER BY ExecutedAt DESC, Id DESC`,
@@ -279,11 +388,23 @@ app.get('/api/accounts/:accountId/scans', requireLogin, async (req, res) => {
   }
 });
 
-ensureSchema().then(() => {
-  app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
-  });
-}).catch((error) => {
-  console.error('Database schema initialization failed:', error);
-  process.exitCode = 1;
-});
+async function start() {
+  try {
+    await ensureSchema();
+    if (process.argv[2] === '--set-account-password') {
+      await setAccountPasswordFromCli();
+      await pool.end();
+      return;
+    }
+
+    app.listen(PORT, () => {
+      console.log(`Server running at http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error('Application startup failed:', error);
+    await pool.end();
+    process.exitCode = 1;
+  }
+}
+
+start();

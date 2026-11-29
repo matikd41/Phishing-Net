@@ -431,7 +431,12 @@
       <div class="field">
         <label for="links">Suspicious links</label>
         <textarea id="links" class="short" placeholder="http://oaklend/login/rewards"></textarea>
-        <p class="hint">One link per line. Don't click them.</p>
+        <p class="hint">One link per line, up to 10. Don't click them.</p>
+        <label class="consent" for="urlScanConsent">
+          <input type="checkbox" id="urlScanConsent">
+          I consent to submitting these links to URLScan.io for private scans.
+        </label>
+        <p class="hint">URLScan.io will visit submitted links. Scans are private, but the service receives the URLs.</p>
       </div>
 
       <div class="field">
@@ -471,6 +476,11 @@
       <span class="label">VirusTotal attachment results:</span>
       <ul class="reasons" id="virusTotalResults">
         <li>No attachments have been submitted to VirusTotal.</li>
+      </ul>
+
+      <span class="label">URLScan.io link results:</span>
+      <ul class="reasons" id="urlScanResults">
+        <li>No links have been submitted to URLScan.io.</li>
       </ul>
 
       <span class="label">Reasons for Flagging:</span>
@@ -653,6 +663,26 @@
             }
           }
           addField("Attachments", attachmentText);
+          if (scan.URLScanResults) {
+            try {
+              var savedUrlScanResults = JSON.parse(scan.URLScanResults);
+              if (Array.isArray(savedUrlScanResults) && savedUrlScanResults.length) {
+                var urlScanLabel = document.createElement("span");
+                urlScanLabel.className = "history-field-label";
+                urlScanLabel.textContent = "URLScan.io results";
+                var urlScanList = document.createElement("ul");
+                urlScanList.className = "reasons";
+                savedUrlScanResults.forEach(function (urlScanResult) {
+                  if (urlScanResult && typeof urlScanResult === "object") {
+                    appendUrlScanResult(urlScanList, urlScanResult);
+                  }
+                });
+                card.append(urlScanLabel, urlScanList);
+              }
+            } catch (_) {
+              addField("URLScan.io results", "Saved results could not be read.");
+            }
+          }
           grid.appendChild(card);
         });
         historyContent.appendChild(grid);
@@ -770,6 +800,8 @@
     var riskReasons = document.getElementById("riskReasons");
     var virusTotalConsent = document.getElementById("virusTotalConsent");
     var virusTotalResults = document.getElementById("virusTotalResults");
+    var urlScanConsent = document.getElementById("urlScanConsent");
+    var urlScanResults = document.getElementById("urlScanResults");
     var scanProgress = document.getElementById("scanProgress");
     var scanProgressText = document.getElementById("scanProgressText");
 
@@ -787,6 +819,115 @@
 
     function delay(ms) {
       return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
+    }
+
+    function parseLinksForUrlScan(value) {
+      var links = value.split(/\r?\n/).map(function (link) {
+        return link.trim();
+      }).filter(Boolean);
+      links = Array.from(new Set(links));
+      if (links.length > 10) {
+        throw new Error("URLScan.io can scan up to 10 links per message.");
+      }
+      links.forEach(function (link) {
+        var parsed;
+        try {
+          parsed = new URL(link);
+        } catch (_) {
+          throw new Error("Enter each suspicious link as a complete HTTP or HTTPS URL.");
+        }
+        if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+            parsed.username || parsed.password || link.length > 4096) {
+          throw new Error("Each link must be a valid HTTP or HTTPS URL without embedded credentials.");
+        }
+      });
+      return links;
+    }
+
+    async function scanWithUrlScan(links) {
+      var submission = await readApiResponse(await fetch("/api/urlscan/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls: links, consent: true })
+      }));
+
+      return Promise.all(submission.scans.map(async function (scan) {
+        if (scan.error) return scan;
+        try {
+          await delay(10000);
+          var deadline = Date.now() + 90000;
+          while (Date.now() < deadline) {
+            var result = await readApiResponse(await fetch(
+              "/api/urlscan/results/" + encodeURIComponent(scan.uuid)
+            ));
+            if (result.status === "completed") {
+              result.url = scan.url;
+              return result;
+            }
+            await delay(2000);
+          }
+          return {
+            url: scan.url,
+            uuid: scan.uuid,
+            resultUrl: scan.resultUrl,
+            status: "pending"
+          };
+        } catch (error) {
+          return { url: scan.url, uuid: scan.uuid, resultUrl: scan.resultUrl, error: error.message };
+        }
+      }));
+    }
+
+    function appendUrlScanResult(list, result) {
+      var item = document.createElement("li");
+      item.appendChild(document.createTextNode((result.url || "Link") + ": "));
+      if (result.error) {
+        item.appendChild(document.createTextNode("URLScan.io scan failed - " + result.error));
+      } else if (result.status === "pending") {
+        item.appendChild(document.createTextNode("scan is still processing."));
+      } else if (result.verdict && result.verdict.malicious === true) {
+        var maliciousScore = Number.isFinite(result.verdict.score) ? result.verdict.score : null;
+        item.appendChild(document.createTextNode(
+          "URLScan.io marked this page as potentially malicious" +
+          (maliciousScore === null ? "." : " (score " + maliciousScore + ").")
+        ));
+      } else if (result.verdict && result.verdict.malicious === false) {
+        var clearScore = Number.isFinite(result.verdict.score) ? result.verdict.score : null;
+        item.appendChild(document.createTextNode(
+          "URLScan.io returned no malicious verdict" +
+          (clearScore === null ? "." : " (score " + clearScore + ").")
+        ));
+      } else {
+        item.appendChild(document.createTextNode("scan completed without an overall verdict."));
+      }
+
+      if (result.page && result.page.title) {
+        item.appendChild(document.createTextNode(" Page title: " + result.page.title + "."));
+      }
+      if (result.verdict && Array.isArray(result.verdict.categories) &&
+          result.verdict.categories.length) {
+        item.appendChild(document.createTextNode(
+          " Categories: " + result.verdict.categories.join(", ") + "."
+        ));
+      }
+      if (typeof result.resultUrl === "string" &&
+          /^https:\/\/urlscan\.io\/result\/[a-f0-9-]{36}\/?$/i.test(result.resultUrl)) {
+        item.appendChild(document.createTextNode(" "));
+        var reportLink = document.createElement("a");
+        reportLink.href = result.resultUrl;
+        reportLink.target = "_blank";
+        reportLink.rel = "noopener noreferrer";
+        reportLink.textContent = "View private report";
+        item.appendChild(reportLink);
+      }
+      list.appendChild(item);
+    }
+
+    function showUrlScanResults(results) {
+      urlScanResults.textContent = "";
+      results.forEach(function (result) {
+        appendUrlScanResult(urlScanResults, result);
+      });
     }
 
     function uploadToVirusTotal(file, onProgress) {
@@ -963,6 +1104,7 @@
       document.getElementById("links").value = "";
       fileInput.value = "";
       virusTotalConsent.checked = false;
+      urlScanConsent.checked = false;
       queued = [];
       renderFiles();
       setRisk(0);
@@ -970,6 +1112,10 @@
       var noAttachmentResult = document.createElement("li");
       noAttachmentResult.textContent = "No attachments have been submitted to VirusTotal.";
       virusTotalResults.appendChild(noAttachmentResult);
+      urlScanResults.textContent = "";
+      var noUrlScanResult = document.createElement("li");
+      noUrlScanResult.textContent = "No links have been submitted to URLScan.io.";
+      urlScanResults.appendChild(noUrlScanResult);
       riskReasons.textContent = "";
       var item = document.createElement("li");
       item.textContent = "No scan has been run yet.";
@@ -984,6 +1130,18 @@
         showPage("account");
         return;
       }
+      var linksToScan;
+      try {
+        linksToScan = parseLinksForUrlScan(document.getElementById("links").value);
+      } catch (error) {
+        submissionStatus.textContent = error.message;
+        return;
+      }
+      if (linksToScan.length && !urlScanConsent.checked) {
+        submissionStatus.textContent = "Check the URLScan.io consent box before submitting links.";
+        return;
+      }
+
       var riskScore = checkMessage();
       var payload = {
         accountId: currentAccount.AccountId,
@@ -992,6 +1150,7 @@
         emailContent: document.getElementById("body").value.trim(),
         attachedLink: document.getElementById("links").value.trim(),
         attachedFile: null,
+        urlScanResults: [],
         riskScore: riskScore
       };
 
@@ -1010,8 +1169,23 @@
       var filesToScan = queued.slice();
       var attachmentResults = [];
       var virusTotalErrors = 0;
-      setScanProgress(filesToScan.length ? "Preparing attachment scan..." : "", filesToScan.length > 0);
+      var urlScanRecords = [];
+      var urlScanErrors = 0;
+      setScanProgress(
+        linksToScan.length
+          ? "Submitting links to URLScan.io..."
+          : filesToScan.length
+            ? "Preparing attachment scan..."
+            : "",
+        linksToScan.length > 0 || filesToScan.length > 0
+      );
       virusTotalResults.textContent = "";
+      urlScanResults.textContent = "";
+      var initialUrlScanResult = document.createElement("li");
+      initialUrlScanResult.textContent = linksToScan.length
+        ? "URLScan.io scans are in progress."
+        : "No links have been submitted to URLScan.io.";
+      urlScanResults.appendChild(initialUrlScanResult);
       var initialAttachmentResult = document.createElement("li");
       initialAttachmentResult.textContent = filesToScan.length
         ? "VirusTotal scans are in progress."
@@ -1019,6 +1193,30 @@
       virusTotalResults.appendChild(initialAttachmentResult);
 
       try {
+        if (linksToScan.length) {
+          try {
+            urlScanRecords = await scanWithUrlScan(linksToScan);
+          } catch (error) {
+            urlScanRecords = linksToScan.map(function (url) {
+              return { url: url, error: error.message };
+            });
+          }
+          urlScanErrors = urlScanRecords.filter(function (result) {
+            return Boolean(result.error);
+          }).length;
+          showUrlScanResults(urlScanRecords);
+          urlScanRecords.forEach(function (result) {
+            if (result.verdict && result.verdict.malicious === true) {
+              riskScore = Math.max(riskScore, 65);
+              setRisk(riskScore);
+              var item = document.createElement("li");
+              item.textContent = "URLScan.io marked " + result.url + " as potentially malicious.";
+              riskReasons.appendChild(item);
+            }
+          });
+        }
+        payload.urlScanResults = urlScanRecords;
+
         var attachmentRecords = await Promise.all(filesToScan.map(async function (file) {
           return { name: file.name, sha256: await hashFile(file) };
         }));
@@ -1067,16 +1265,21 @@
 
         var failedScans = attachmentResults.filter(function (item) { return item.error; }).length;
         submissionStatus.textContent = result.message + " Scan ID: " + result.scanId +
-          (failedScans ? " VirusTotal failed for " + failedScans + " attachment(s)." : "");
-        if (virusTotalErrors) setScanProgress("VirusTotal scanning failed for " + virusTotalErrors + " attachment(s).", false);
-        else if (filesToScan.length) setScanProgress("Attachment scan complete.", false);
+          (failedScans ? " VirusTotal failed for " + failedScans + " attachment(s)." : "") +
+          (urlScanErrors ? " URLScan.io failed for " + urlScanErrors + " link(s)." : "");
+        if (virusTotalErrors || urlScanErrors) {
+          setScanProgress("Scanning completed with errors; see the results below.", false);
+        } else if (filesToScan.length || linksToScan.length) {
+          setScanProgress("All scans complete.", false);
+        }
       } catch (error) {
         submissionStatus.textContent = "Could not save this scan: " + error.message;
       } finally {
         submitButton.disabled = false;
         resetButton.disabled = false;
         virusTotalConsent.checked = false;
-        if (!filesToScan.length) setScanProgress("", false);
+        urlScanConsent.checked = false;
+        if (!filesToScan.length && !linksToScan.length) setScanProgress("", false);
       }
     });
 

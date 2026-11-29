@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `user_accounts` (
   `Email` varchar(255) NOT NULL,
   `FirstName` varchar(100) NOT NULL,
   `LastName` varchar(100) NOT NULL,
+  `PasswordHash` varchar(255) NOT NULL,
   PRIMARY KEY (`AccountId`),
   UNIQUE KEY `uq_user_accounts_email` (`Email`)
 ) ENGINE=InnoDB

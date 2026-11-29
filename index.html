@@ -372,16 +372,19 @@
         <div class="page-tag">Account</div>
 
         <div class="field">
-          <label for="accountSelect">Select an existing account</label>
-          <select class="account-picker" id="accountSelect">
-            <option value="">Choose an account</option>
-          </select>
-          <button class="secondary" id="selectAccount" type="button">Continue to Scan</button>
-          <p class="hint" id="accountStatus" role="status" aria-live="polite"></p>
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" autocomplete="username" required>
         </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" required>
+        </div>
+        <button id="loginAccount" type="button">Log In</button>
+        <p class="hint" id="accountStatus" role="status" aria-live="polite"></p>
 
         <hr class="divider">
 
+        <div class="page-tag">Create an account</div>
         <div class="field">
           <label for="accountEmail">New account email</label>
           <input type="email" id="accountEmail" placeholder="name@example.com" autocomplete="email">
@@ -394,7 +397,11 @@
           <label for="accountLastName">Last name</label>
           <input type="text" id="accountLastName" autocomplete="family-name">
         </div>
-        <button id="createAccount" type="button">Add Account</button>
+        <div class="field">
+          <label for="accountPassword">Password (at least 8 characters)</label>
+          <input type="password" id="accountPassword" autocomplete="new-password" minlength="8">
+        </div>
+        <button id="createAccount" type="button">Create Account</button>
       </div>
     </section>
 
@@ -492,10 +499,8 @@
     var accountPage = document.getElementById("accountPage");
     var scanPage = document.getElementById("scanPage");
     var historyPage = document.getElementById("historyPage");
-    var accountSelect = document.getElementById("accountSelect");
     var accountStatus = document.getElementById("accountStatus");
     var currentAccount = null;
-    var accountRecords = [];
 
     function showPage(page) {
       accountPage.hidden = page !== "account";
@@ -506,50 +511,39 @@
 
     function selectAccount(account) {
       currentAccount = account;
-      sessionStorage.setItem("phishingNetAccount", JSON.stringify(account));
       document.getElementById("currentAccountLabel").textContent =
         "Logged in as " + account.FirstName + " " + account.LastName + " (" + account.Email + ")";
       showPage("scan");
     }
 
-    async function loadAccounts() {
-      accountStatus.textContent = "Loading accounts...";
-      var response = await fetch("/api/accounts");
-      var accounts = await readApiResponse(response);
-      accountRecords = accounts;
-      accountSelect.textContent = "";
-      var placeholder = document.createElement("option");
-      placeholder.value = "";
-      placeholder.textContent = "Choose an account";
-      accountSelect.appendChild(placeholder);
-      accounts.forEach(function (account) {
-        var option = document.createElement("option");
-        option.value = account.AccountId;
-        option.textContent = account.FirstName + " " + account.LastName + " (" + account.Email + ")";
-        accountSelect.appendChild(option);
-      });
-      accountStatus.textContent = accounts.length ? "" : "No accounts exist yet. Add one below.";
-    }
-
-    document.getElementById("selectAccount").addEventListener("click", function () {
-      var accountId = Number(accountSelect.value);
-      if (!accountId) {
-        accountStatus.textContent = "Select an account first.";
-        return;
+    document.getElementById("loginAccount").addEventListener("click", async function () {
+      accountStatus.textContent = "Logging in...";
+      try {
+        var response = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("loginEmail").value,
+            password: document.getElementById("loginPassword").value
+          })
+        });
+        var account = await response.json();
+        if (!response.ok) throw new Error(account.error || "Could not log in.");
+        document.getElementById("loginPassword").value = "";
+        selectAccount(account);
+      } catch (error) {
+        accountStatus.textContent = error.message;
       }
-      var selected = accountRecords.find(function (account) {
-        return account.AccountId === accountId;
-      });
-      if (selected) selectAccount(selected);
     });
 
     document.getElementById("createAccount").addEventListener("click", async function () {
       var payload = {
         email: document.getElementById("accountEmail").value,
         firstName: document.getElementById("accountFirstName").value,
-        lastName: document.getElementById("accountLastName").value
+        lastName: document.getElementById("accountLastName").value,
+        password: document.getElementById("accountPassword").value
       };
-      accountStatus.textContent = "Saving account...";
+      accountStatus.textContent = "Creating account...";
       try {
         var response = await fetch("/api/accounts", {
           method: "POST",
@@ -558,12 +552,8 @@
         });
         var result = await response.json();
         if (!response.ok) throw new Error(result.error || "Could not create account.");
-        selectAccount({
-          AccountId: result.accountId,
-          Email: payload.email.trim(),
-          FirstName: payload.firstName.trim(),
-          LastName: payload.lastName.trim()
-        });
+        selectAccount(result.account);
+        document.getElementById("accountPassword").value = "";
       } catch (error) {
         accountStatus.textContent = error.message;
       }
@@ -673,11 +663,14 @@
 
     document.getElementById("viewHistory").addEventListener("click", loadHistory);
     document.getElementById("historyBack").addEventListener("click", function () { showPage("scan"); });
-    document.getElementById("historySwitchAccount").addEventListener("click", function () {
-      sessionStorage.removeItem("phishingNetAccount");
-      currentAccount = null;
-      showPage("account");
-      loadAccounts();
+    document.getElementById("historySwitchAccount").addEventListener("click", async function () {
+      try {
+        await fetch("/api/logout", { method: "POST" });
+        currentAccount = null;
+        showPage("account");
+      } catch (error) {
+        document.getElementById("historyStatus").textContent = error.message;
+      }
     });
 
     /*
@@ -1087,19 +1080,7 @@
       }
     });
 
-    loadAccounts().catch(function (error) {
-      accountStatus.textContent = error.message;
-    });
-
-    var savedAccount = sessionStorage.getItem("phishingNetAccount");
-    if (savedAccount) {
-      try {
-        var restoredAccount = JSON.parse(savedAccount);
-        if (restoredAccount && restoredAccount.AccountId) selectAccount(restoredAccount);
-      } catch (_) {
-        sessionStorage.removeItem("phishingNetAccount");
-      }
-    }
+    showPage("account");
   </script>
 </body>
 </html>

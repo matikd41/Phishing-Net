@@ -1,0 +1,12 @@
+# Same versions as on the PC where the model was built and tested (from pip freeze, Dec 4)
+# scikit-learn must match the version the model was saved with
+scikit-learn==1.8.0
+numpy==2.2.6
+pandas==2.2.3
+joblib==1.5.3
+sentence-transformers==6.2.0
+transformers==5.21.0
+fastapi==0.133.0
+uvicorn==0.41.0
+pydantic==2.12.5
+# torch is installed separately in the Dockerfile (CPU-only build, much smaller)

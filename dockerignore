@@ -1,0 +1,13 @@
+# Only send the files the model service needs (the DATA folder also holds big CSVs and emails)
+*
+!model_api.py
+!phishing_detector.py
+!features.py
+!link_rules.py
+!template_match.py
+!final_decision.py
+!train_embed.py
+!train_model.py
+!phishing_model_embed.pkl
+!template_library.pkl
+!requirements.txt

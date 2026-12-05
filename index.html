@@ -222,6 +222,42 @@
       background: rgba(0, 0, 0, 0.2);
     }
 
+    .ai-result {
+      --ai-color: var(--muted);
+      margin: 0 0 24px;
+      padding: 16px;
+      border: 1px solid var(--ai-color);
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    .ai-result[data-verdict="safe"] { --ai-color: var(--risk-low); }
+    .ai-result[data-verdict="suspicious"] { --ai-color: var(--risk-med); }
+    .ai-result[data-verdict="phishing"] { --ai-color: var(--risk-high); }
+    .ai-result-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ai-result-title {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .ai-verdict, .ai-score {
+      color: var(--ai-color);
+      font-weight: 800;
+      text-transform: capitalize;
+    }
+    .ai-verdict { font-size: 1.15rem; }
+    .ai-score { font-size: 1.5rem; white-space: nowrap; }
+    .ai-result-message {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .ai-reasons { margin-top: 12px !important; }
+    .ai-reasons li { border-left-color: var(--ai-color) !important; }
+
     .progress {
       height: 8px;
       border-radius: 999px;
@@ -328,6 +364,24 @@
       font-size: 0.78rem;
       font-weight: 700;
     }
+    .history-ai {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .history-ai-badge {
+      --ai-color: var(--muted);
+      display: inline-block;
+      margin-left: 6px;
+      padding: 3px 8px;
+      border: 1px solid var(--ai-color);
+      border-radius: 999px;
+      color: var(--ai-color);
+      font-weight: 700;
+    }
+    .history-ai-badge[data-verdict="safe"] { --ai-color: var(--risk-low); }
+    .history-ai-badge[data-verdict="suspicious"] { --ai-color: var(--risk-med); }
+    .history-ai-badge[data-verdict="phishing"] { --ai-color: var(--risk-high); }
     .history-field {
       margin-top: 9px;
       min-width: 0;
@@ -468,6 +522,18 @@
     
     
     <div class="card" id="results" data-risk="low">
+      <div class="ai-result" id="phishingAiResult" data-verdict="unknown"
+           role="status" aria-live="polite">
+        <div class="ai-result-header">
+          <span class="ai-result-title">Phishing AI score</span>
+          <span class="ai-verdict" id="phishingAiVerdict">Not run</span>
+          <span class="ai-score" id="phishingAiScore">--</span>
+        </div>
+        <p class="ai-result-message" id="phishingAiMessage">Run a scan to get an AI verdict.</p>
+        <ul class="reasons ai-reasons" id="phishingAiReasons"></ul>
+      </div>
+
+      <span class="label">Rule-based risk estimate:</span>
       <div class="score-row">
         <div class="score-badge" id="scoreBadge">0%</div>
         <div class="score-label" id="scoreLabel">Low Risk</div>
@@ -488,7 +554,7 @@
       <ul class="reasons" id="riskReasons">
         <li>No scan has been run yet.</li>
       </ul>
-      <p class="hint">This is a simple demo estimate based on visible indicators, not a trained model prediction.</p>
+      <p class="hint">This rule-based estimate uses visible indicators and is separate from the Phishing AI result above.</p>
       <button class="secondary" id="resetScan" type="button">Check Another Message</button>
     </div>
     </section>
@@ -623,6 +689,24 @@
 
           header.append(date, riskBadge);
           card.appendChild(header);
+
+          var aiField = document.createElement("div");
+          aiField.className = "history-ai";
+          aiField.textContent = "Phishing AI:";
+          var aiVerdict = String(scan.PhishingAIVerdict || "").toLowerCase();
+          var aiScore = scan.PhishingAIScore == null ? null : Number(scan.PhishingAIScore);
+          var aiBadge = document.createElement("span");
+          aiBadge.className = "history-ai-badge";
+          aiBadge.dataset.verdict = aiVerdict;
+          if (["safe", "suspicious", "phishing"].includes(aiVerdict) &&
+              Number.isInteger(aiScore) && aiScore >= 0 && aiScore <= 100) {
+            aiBadge.textContent = aiVerdict + " · " + aiScore + "/100";
+          } else {
+            aiBadge.dataset.verdict = "unknown";
+            aiBadge.textContent = "Not available";
+          }
+          aiField.appendChild(aiBadge);
+          card.appendChild(aiField);
 
           function addField(label, value, link) {
             var field = document.createElement("div");
@@ -805,11 +889,43 @@
     var urlScanResults = document.getElementById("urlScanResults");
     var scanProgress = document.getElementById("scanProgress");
     var scanProgressText = document.getElementById("scanProgressText");
+    var phishingAiResult = document.getElementById("phishingAiResult");
+    var phishingAiVerdict = document.getElementById("phishingAiVerdict");
+    var phishingAiScore = document.getElementById("phishingAiScore");
+    var phishingAiMessage = document.getElementById("phishingAiMessage");
+    var phishingAiReasons = document.getElementById("phishingAiReasons");
 
     function setScanProgress(message, active) {
       scanProgress.hidden = !active;
       scanProgress.setAttribute("aria-busy", String(active));
       scanProgressText.textContent = message;
+    }
+
+    function setPhishingAiResult(result, message) {
+      phishingAiReasons.textContent = "";
+      if (result) {
+        phishingAiResult.dataset.verdict = result.verdict;
+        phishingAiVerdict.textContent = result.verdict;
+        phishingAiScore.textContent = result.risk_score + "/100";
+        phishingAiMessage.textContent = result.model_version
+          ? "Model " + result.model_version
+          : "";
+        result.reasons.forEach(function (reason) {
+          var item = document.createElement("li");
+          item.textContent = reason;
+          phishingAiReasons.appendChild(item);
+        });
+        return;
+      }
+
+      var isPending = message === "Waiting to check with Phishing AI..." ||
+        message === "Checking email with Phishing AI...";
+      phishingAiResult.dataset.verdict = isPending ? "loading" : "unknown";
+      phishingAiVerdict.textContent = isPending
+        ? (message === "Checking email with Phishing AI..." ? "Checking..." : "Pending")
+        : "Not available";
+      phishingAiScore.textContent = "--";
+      phishingAiMessage.textContent = message;
     }
 
     async function readApiResponse(response) {
@@ -1121,6 +1237,7 @@
       var item = document.createElement("li");
       item.textContent = "No scan has been run yet.";
       riskReasons.appendChild(item);
+      setPhishingAiResult(null, "Run a scan to get an AI verdict.");
       submissionStatus.textContent = "";
       document.getElementById("sender").focus();
     });
@@ -1151,6 +1268,7 @@
         emailContent: document.getElementById("body").value.trim(),
         attachedLink: document.getElementById("links").value.trim(),
         attachedFile: null,
+        phishingAiAttachments: queued.map(function (file) { return file.name; }),
         urlScanResults: [],
         riskScore: riskScore
       };
@@ -1165,6 +1283,7 @@
         return;
       }
 
+      setPhishingAiResult(null, "Waiting to check with Phishing AI...");
       submitButton.disabled = true;
       resetButton.disabled = true;
       var filesToScan = queued.slice();
@@ -1252,7 +1371,9 @@
         if (attachmentResults.length) showVirusTotalResults(attachmentResults);
 
         payload.riskScore = riskScore;
-        submissionStatus.textContent = "Saving scan...";
+        setPhishingAiResult(null, "Checking email with Phishing AI...");
+        setScanProgress("Checking email with Phishing AI...", true);
+        submissionStatus.textContent = "Checking Phishing AI and saving scan...";
         var response = await fetch("/api/scans", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1264,16 +1385,19 @@
           throw new Error(result.error || "The scan could not be saved.");
         }
 
+        setPhishingAiResult(result.phishingAiResult, result.phishingAiError);
         var failedScans = attachmentResults.filter(function (item) { return item.error; }).length;
         submissionStatus.textContent = result.message + " Scan ID: " + result.scanId +
           (failedScans ? " VirusTotal failed for " + failedScans + " attachment(s)." : "") +
-          (urlScanErrors ? " URLScan.io failed for " + urlScanErrors + " link(s)." : "");
-        if (virusTotalErrors || urlScanErrors) {
+          (urlScanErrors ? " URLScan.io failed for " + urlScanErrors + " link(s)." : "") +
+          (result.phishingAiError ? " Phishing AI: " + result.phishingAiError : "");
+        if (virusTotalErrors || urlScanErrors || result.phishingAiError) {
           setScanProgress("Scanning completed with errors; see the results below.", false);
         } else if (filesToScan.length || linksToScan.length) {
           setScanProgress("All scans complete.", false);
         }
       } catch (error) {
+        setPhishingAiResult(null, "Could not save this scan, so no Phishing AI result is available.");
         submissionStatus.textContent = "Could not save this scan: " + error.message;
       } finally {
         submitButton.disabled = false;

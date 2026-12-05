@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS `scan_log` (
   `AttachedFile` text DEFAULT NULL,
   `URLScanResults` mediumtext DEFAULT NULL,
   `RiskScore` decimal(5,2) DEFAULT NULL,
+  `PhishingAIVerdict` varchar(20) DEFAULT NULL,
+  `PhishingAIScore` tinyint(3) unsigned DEFAULT NULL,
   `ExecutedAt` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`Id`),
   KEY `fk_scan_log_account` (`AccountId`),
